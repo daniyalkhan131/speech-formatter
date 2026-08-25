@@ -1,0 +1,42 @@
+# Runtime configuration for google/gemma-4-E2B-it — the text-correction stage.
+# Read by src/gemma_infer/config.py. Everything tunable about *the model* lives
+# here; everything about *the pipeline* lives in pipeline.yaml.
+#
+# Override without editing this file by creating configs/local.yaml (gitignored)
+# or by pointing GEMMA_CONFIG at another YAML file; both are deep-merged on top.
+
+model:
+  id: google/gemma-4-E2B-it
+  revision: main
+  # auto | bfloat16 | float16 | float32
+  # auto -> bfloat16 on mps/cuda, float32 on cpu
+  dtype: auto
+  # auto | mps | cuda | cpu   (auto prefers mps > cuda > cpu)
+  device: auto
+  attn_implementation: eager
+  cache_dir: null          # null -> default HF cache (~/.cache/huggingface)
+  local_files_only: false  # true -> never hit the network, use cached weights only
+
+generation:
+  # A correction is roughly as long as its input segment, so this cap only needs
+  # to cover ~30s of speech. correction.max_new_tokens in pipeline.yaml overrides
+  # it per call.
+  max_new_tokens: 512
+  # Greedy decoding: correction should be reproducible, not creative. Flip
+  # do_sample to true to bring temperature/top_p/top_k back into play.
+  do_sample: false
+  temperature: 1.0
+  top_p: 0.95
+  top_k: 64
+  repetition_penalty: 1.0
+
+thinking:
+  # Built-in reasoning mode. Off: it would double the token cost of every
+  # segment for a task that needs no deliberation.
+  enabled: false
+
+runtime:
+  seed: 42
+  log_level: INFO
+  warn_on_cpu: true    # loud warning when falling back to CPU (very slow)
+  mps_fallback: true   # sets PYTORCH_ENABLE_MPS_FALLBACK=1 for ops MPS lacks

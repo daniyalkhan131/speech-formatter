@@ -1,0 +1,102 @@
+# Every tunable of the speech -> VAD -> ASR -> correction pipeline.
+# Read by src/speech_formatter/config.py. No constant or prompt string is
+# hard-coded in src/speech_formatter/.
+#
+# Gemma's own runtime settings (device, dtype, sampling) live in model.yaml.
+
+audio:
+  # Silero VAD accepts 8000 or 16000 Hz only, and Whisper expects 16000 Hz,
+  # so everything is resampled to this on load.
+  target_sample_rate: 16000
+  mono: true
+
+vad:
+  # Speech probability above which a frame counts as speech. Raise towards 0.7
+  # for noisy recordings, lower towards 0.3 if quiet speech is being dropped.
+  threshold: 0.5
+  # Blips shorter than this are not speech.
+  min_speech_duration_ms: 250
+  # THE 30s CAP. Silero splits a longer run of speech at the last silence before
+  # this limit (hard-splitting only if there is none), so no segment can exceed
+  # it — which is also the most audio Whisper handles in one window.
+  max_speech_duration_s: 30
+  # Silence shorter than this does not end a segment — it keeps natural pauses
+  # inside a sentence from fragmenting it.
+  min_silence_duration_ms: 500
+  # Padding added to both ends of every segment, so word onsets are not clipped.
+  speech_pad_ms: 100
+  # ONNX runtime instead of the torch JIT model: faster on CPU, same weights.
+  use_onnx: false
+
+asr:
+  # faster-whisper checkpoint: tiny | base | small | medium | large-v3 ...
+  model_size: small
+  # auto | cpu | cuda.  NOTE: faster-whisper runs on CTranslate2, which has no
+  # Apple-Silicon/MPS backend — on macOS `auto` resolves to cpu.
+  device: auto
+  # auto | int8 | int8_float16 | float16 | float32
+  # auto -> int8 on cpu (much faster, negligible quality loss), float16 on cuda.
+  compute_type: auto
+  beam_size: 5
+  # How many VAD segments Whisper decodes at once. The segments are handed to
+  # faster-whisper as clip_timestamps, so it batches OUR segmentation rather than
+  # re-running its own VAD. Measured on a 46-segment, 12.8-min recording (small,
+  # cpu, int8): 1330s sequential -> 183s at batch_size 8, a 7.3x speedup.
+  # 1 -> transcribe segments one at a time (the old path; useful for debugging).
+  # Raise for more speed at the cost of memory; lower if RAM is tight.
+  batch_size: 8
+  # Default spoken language. null -> let Whisper detect it. Set e.g. "ur" or "hi"
+  # when every recording is in one language: faster, and it removes the risk of a
+  # wrong-language transcript. Overridden per run by SpeechFormatter.run(
+  # ..., language=...) or --language, where "auto" forces detection anyway.
+  language: null
+  # Segments are independent by design (VAD already split them), so no segment
+  # should be conditioned on the text of another.
+  condition_on_previous_text: false
+  # Number of CPU threads CTranslate2 may use; 0 -> let it decide.
+  cpu_threads: 0
+
+correction:
+  # false -> skip Gemma entirely and return the raw Whisper text.
+  enabled: true
+  system: >-
+    You are an expert translator and copy editor. You are given a raw
+    speech-to-text transcript of one short audio segment, which may be in english or hindi
+    language and may contain recognition errors. You return only the English
+    text.
+  user_template: |
+    Translate the following transcript into English with correct grammar and, precise vocabulary.
+
+    Rules:
+    * Output only the English translation.
+
+    Transcript:
+    {text}
+  # Per-call cap, overriding generation.max_new_tokens in model.yaml. A 30s
+  # segment is at most ~120 words, so this is generous.
+  max_new_tokens: 512
+  # If a segment's correction fails or comes back empty, fall back to the raw
+  # Whisper text instead of aborting a long run.
+  fallback_to_raw: true
+
+output:
+  # Separator used to join segment texts into one transcript string.
+  segment_separator: "\n"
+  # Include the raw (uncorrected) Whisper text in JSON output.
+  include_raw_text: true
+
+  # --- automatic scratch output -------------------------------------------- #
+  # Every run writes its results to these fixed filenames, so each run REPLACES
+  # the previous one. This is deliberate: they are scratch files for inspecting
+  # the last run, not a retained history. Nothing here is ever appended to.
+  # Set `save: false` (or pass --no-save) to turn the whole thing off.
+  save: true
+  # Relative paths resolve against the project root, not the current directory,
+  # so output lands in the same place wherever the command is run from.
+  directory: data
+  raw_filename: whisper_raw.txt         # what Whisper heard, per segment
+  # The pipeline's final text. Normally Gemma's English; with correction
+  # disabled — or on a segment that fell back — it is the raw text instead,
+  # so this file is never stale but is not always English.
+  corrected_filename: gemma_english.txt
+  json_filename: transcript.json        # timings, language, latencies; null to skip

@@ -1,0 +1,9 @@
+# Default prompts for the vendored gemma_infer library.
+#
+# The pipeline's own correction prompts are NOT here — they live under
+# `correction:` in pipeline.yaml, next to the rest of the pipeline's tunables,
+# and are passed explicitly to TextInference.ask(). This file only supplies the
+# fallback used when a caller passes no system prompt at all.
+
+text:
+  system: "You are a helpful, concise assistant. Answer directly."

@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+
+# Local config overrides (see configs/pipeline.yaml and configs/model.yaml)
+configs/local.yaml
+configs/pipeline.local.yaml
+
+# Run outputs — data/ holds scratch results that every run overwrites
+data/*.txt
+data/*.json
+*.json
+*.txt
+!requirements.txt
+
+
+data/

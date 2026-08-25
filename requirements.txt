@@ -1,0 +1,19 @@
+# Gemma 4 text correction. AutoModelForMultimodalLM only exists in transformers 5.x.
+transformers>=5.14.0
+torch>=2.4.0
+accelerate>=1.0.0
+
+# Speech stages
+faster-whisper>=1.1.0    # Whisper via CTranslate2 (CPU/CUDA only — no MPS).
+                         # Also supplies PyAV, the primary audio decoder: it opens
+                         # m4a/mp4/opus/wma, which libsndfile cannot.
+silero-vad>=5.1          # official Silero VAD package
+librosa>=0.10.2          # fallback decoder, for anything PyAV refuses
+soundfile>=0.12.1
+
+# Shared
+numpy>=1.24
+pyyaml>=6.0
+
+# Dev / verification only
+pytest>=8.0.0
